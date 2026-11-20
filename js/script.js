@@ -8,7 +8,7 @@ function verificarSesion() {
 }
 
 // ====== ONLOAD GENERAL ======
-window.onload = function () {
+window.onload = async function () {
 
   mostrarPacientes();
 
@@ -32,6 +32,12 @@ window.onload = function () {
   if (texto && tipo) {
     texto.textContent = "Usted se está registrando como: " + tipo;
   }
+
+  // Cargar información de citas en el panel médico
+if (document.getElementById("formulariocitas")) {
+    await cargarPacientesCitas();
+    await mostrarCitas();
+}
 };
 
 
@@ -680,63 +686,64 @@ function toggle(elementId) {
 } 
 
 
-/* ==========================================
-   GESTIÓN DE CITAS - LIPOCONTROL
-   ========================================== */
 
-// Cargar pacientes en el selector de citas
+// ==========================================
+// GESTIÓN DE CITAS - LIPOCONTROL
+// ==========================================
+
+
+// 1. Obtener la fecha actual en formato YYYY-MM-DD
+function obtenerFechaLocal() {
+    const ahora = new Date();
+
+    const anio = ahora.getFullYear();
+    const mes = String(ahora.getMonth() + 1).padStart(2, "0");
+    const dia = String(ahora.getDate()).padStart(2, "0");
+
+    return `${anio}-${mes}-${dia}`;
+}
+
+
+// 2. Cargar pacientes en el selector de citas
+
 async function cargarPacientesCitas() {
     const selector = document.getElementById("paciente");
+
     if (!selector) return;
 
-    selector.innerHTML = '<option value="">Cargando pacientes...</option>';
+    selector.innerHTML =
+        '<option value="">Cargando pacientes...</option>';
 
-    const { data, error } = await supabaseClient
-        .from("usuarios")
-        .select("nombre, correo")
-        .eq("tipo", "paciente");
+    const resultado = await apiObtenerPacientesCitas();
 
-    if (error) {
-        console.error("Error al cargar pacientes:", error);
+    if (resultado.error) {
+        console.error("Error al cargar pacientes:", resultado.error);
+
         selector.innerHTML =
             '<option value="">No se pudieron cargar los pacientes</option>';
+
         return;
     }
 
     selector.innerHTML =
         '<option value="">-- Seleccionar paciente --</option>';
 
-    (data || []).forEach((paciente) => {
+    (resultado.data || []).forEach((paciente) => {
         const opcion = document.createElement("option");
+
         opcion.value = paciente.correo;
         opcion.textContent = paciente.nombre;
+
         selector.appendChild(opcion);
     });
 }
 
 
+
+// 3. Registrar una cita
+
 // Registrar una cita
-
-function obtenerFechaLocal() {
-    const ahora = new Date();
-
-    const anio = ahora.getFullYear();
-    const mes = String(ahora.getMonth() + 1).padStart(2, "0");
-    const dia = String(ahora.getDate()).padStart(2, "0");
-
-    return `${anio}-${mes}-${dia}`;
-}
-
-
-function obtenerFechaLocal() {
-    const ahora = new Date();
-
-    const anio = ahora.getFullYear();
-    const mes = String(ahora.getMonth() + 1).padStart(2, "0");
-    const dia = String(ahora.getDate()).padStart(2, "0");
-
-    return `${anio}-${mes}-${dia}`;
-}
+async function agendarcitas(event) {
     event.preventDefault();
 
     const paciente = document.getElementById("paciente").value;
@@ -745,32 +752,45 @@ function obtenerFechaLocal() {
     const lugar = document.getElementById("lugarcita").value.trim();
     const motivo = document.getElementById("motivocita").value.trim();
 
+    // Validar campos obligatorios
     if (!paciente || !fecha || !hora || !lugar || !motivo) {
         alert("Completa todos los campos para agendar la cita.");
         return;
     }
 
+    // Validar que la fecha no esté en el pasado
+    if (fecha < obtenerFechaLocal()) {
+        alert("La fecha de la cita no puede estar en el pasado.");
+        return;
+    }
+
     
-if (fecha < obtenerFechaLocal()) {
-    alert("La fecha de la cita no puede estar en el pasado.");
+// Obtener los datos del médico que inició sesión
+const medicoActivo = JSON.parse(localStorage.getItem("usuarioActivo"));
+
+// Verificar que exista una sesión de médico
+if (!medicoActivo || !medicoActivo.correo || medicoActivo.tipo !== "medico") {
+    alert("No se pudo identificar al médico. Inicia sesión nuevamente.");
     return;
 }
 
+// Preparar los datos de la cita
+const cita = {
+    medico: medicoActivo.correo,
+    paciente: paciente,
+    fecha: fecha,
+    hora: hora,
+    lugar: lugar,
+    motivo: motivo
+};
 
-    const { error } = await supabaseClient
-        .from("citas")
-        .insert([{
-            paciente_correo: paciente,
-            fecha: fecha,
-            hora: hora,
-            lugar: lugar,
-            motivo: motivo,
-            estado: "Programada"
-        }]);
 
-    if (error) {
-        console.error("Error al agendar la cita:", error);
-        alert("No se pudo guardar la cita. Revisa la consola y los permisos de Supabase.");
+    // Enviar la cita al backend
+    const resultado = await apiAgendarCita(cita);
+
+    if (resultado.error) {
+        console.error("Error al agendar la cita:", resultado.error);
+        alert(resultado.error);
         return;
     }
 
@@ -778,27 +798,34 @@ if (fecha < obtenerFechaLocal()) {
 
     document.getElementById("formulariocitas").reset();
 
+    // Actualizar la lista de citas
     await mostrarCitas();
+}
 
+
+// 4. Consultar y mostrar las citas registradas
 
 // Consultar y mostrar las citas registradas
 async function mostrarCitas() {
     const lista = document.getElementById("listaCitas");
+
     if (!lista) return;
 
     lista.innerHTML = "<li>Cargando citas...</li>";
 
-    const { data: citas, error } = await supabaseClient
-        .from("citas")
-        .select("*")
-        .order("fecha", { ascending: true })
-        .order("hora", { ascending: true });
+    // Consultar las citas mediante el backend
+    const resultado = await apiObtenerCitas();
 
-    if (error) {
-        console.error("Error al consultar citas:", error);
-        lista.innerHTML = "<li>No se pudieron cargar las citas.</li>";
+    if (resultado.error) {
+        console.error("Error al consultar citas:", resultado.error);
+
+        lista.innerHTML =
+            "<li>No se pudieron cargar las citas.</li>";
+
         return;
     }
+
+    const citas = resultado.data;
 
     lista.innerHTML = "";
 
@@ -807,16 +834,21 @@ async function mostrarCitas() {
         return;
     }
 
-    // Obtener nombres de los pacientes
-    const { data: pacientes, error: errorPacientes } = await supabaseClient
-        .from("usuarios")
-        .select("nombre, correo")
-        .eq("tipo", "paciente");
+    // Consultar los pacientes para obtener sus nombres
+    const { data: pacientes, error: errorPacientes } =
+        await supabaseClient
+            .from("usuarios")
+            .select("nombre, correo")
+            .eq("tipo", "paciente");
 
     if (errorPacientes) {
-        console.error("Error al consultar pacientes:", errorPacientes);
+        console.error(
+            "Error al consultar pacientes:",
+            errorPacientes
+        );
     }
 
+    // Relacionar correo y nombre del paciente
     const nombres = new Map(
         (pacientes || []).map((paciente) => [
             paciente.correo,
@@ -824,16 +856,21 @@ async function mostrarCitas() {
         ])
     );
 
+    // Mostrar cada cita
     citas.forEach((cita) => {
         const li = document.createElement("li");
 
         const nombrePaciente =
-            nombres.get(cita.paciente_correo) || cita.paciente_correo;
+            nombres.get(cita.paciente_correo) ||
+            cita.paciente_correo;
 
         const detalle = document.createElement("div");
+
         detalle.textContent =
-            `${nombrePaciente} | ${cita.fecha} | ${String(cita.hora).slice(0, 5)} | ` +
-            `${cita.lugar} | ${cita.motivo} | Estado: ${cita.estado}`;
+            `${nombrePaciente} | ${cita.fecha} | ` +
+            `${String(cita.hora).slice(0, 5)} | ` +
+            `${cita.lugar} | ${cita.motivo} | ` +
+            `Estado: ${cita.estado}`;
 
         li.appendChild(detalle);
         lista.appendChild(li);

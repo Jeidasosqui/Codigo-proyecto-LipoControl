@@ -125,6 +125,7 @@ async function apiHistorialPaciente(correoPaciente) {
    SERVICIOS DE CITAS
    ============================================ */
 
+
 // Enviar una solicitud para agendar una cita
 async function apiAgendarCita(cita) {
     try {
@@ -138,10 +139,10 @@ async function apiAgendarCita(cita) {
 
         const resultado = await response.json();
 
-        if (!response.ok || !resultado.ok) {
+        if (!response.ok) {
             return {
                 data: null,
-                error: resultado.mensaje || "No se pudo agendar la cita"
+                error: resultado.error || "No se pudo agendar la cita"
             };
         }
 
@@ -168,15 +169,15 @@ async function apiObtenerCitas() {
 
         const resultado = await response.json();
 
-        if (!response.ok || !resultado.ok) {
+        if (!response.ok) {
             return {
                 data: null,
-                error: resultado.mensaje || "No se pudieron consultar las citas"
+                error: resultado.error || "No se pudieron consultar las citas"
             };
         }
 
         return {
-            data: resultado.citas,
+            data: resultado,
             error: null
         };
 
@@ -189,3 +190,35 @@ async function apiObtenerCitas() {
         };
     }
 }
+
+// Consultar pacientes disponibles para citas
+async function apiObtenerPacientesCitas() {
+    try {
+        const response = await fetch(
+            "http://localhost:3001/citas/pacientes"
+        );
+
+        const resultado = await response.json();
+
+        if (!response.ok) {
+            return {
+                data: null,
+                error: resultado.error || "No se pudieron consultar los pacientes"
+            };
+        }
+
+        return {
+            data: resultado,
+            error: null
+        };
+
+    } catch (error) {
+        console.error("Error al consultar pacientes:", error);
+
+        return {
+            data: null,
+            error: "No fue posible conectar con el servidor"
+        };
+    }
+}
+
