@@ -1,15 +1,13 @@
 const supabase = require("../config/supabase");
 const crypto = require("crypto");
 const { enviarCorreoReset } = require("../utils/email");
+const supabaseAdmin = require("../config/supabaseAdmin");
+
 
 async function login(req, res) {
-
     try {
-
-        // Recibir correo y contraseña enviados desde Postman
         const { correo, password } = req.body;
 
-        // Validar que los datos sean enviados
         if (!correo || !password) {
             return res.status(400).json({
                 ok: false,
@@ -17,39 +15,47 @@ async function login(req, res) {
             });
         }
 
-        // Consultar el usuario en Supabase
-        const { data, error } = await supabase
-            .from("usuarios")
-            .select("*")
-            .eq("correo", correo)
-            .eq("password", password)
-            .single();
-        
+        // 1. Autenticar al usuario con Supabase Auth
+        const { data: authData, error: authError } =
+            await supabase.auth.signInWithPassword({
+                email: correo.trim().toLowerCase(),
+                password: password
+            });
 
-    console.log("Login diagnóstico:", {
-    correoRecibido: correo.trim().toLowerCase(),
-    encontroUsuario: Boolean(data),
-    errorCodigo: error?.code,
-    errorMensaje: error?.message
-});
-
-        // Verificar si hubo error o no se encontró el usuario
-        if (error || !data) {
+        if (authError || !authData.user) {
             return res.status(401).json({
                 ok: false,
-                mensaje: "Correo o contraseña falsos"
+                mensaje: "Correo o contraseña incorrectos"
             });
         }
 
-        // Login exitoso
+        // 2. Buscar el perfil correspondiente en nuestra tabla
+        const { data: usuario, error: perfilError } =
+            await supabaseAdmin
+                .from("usuarios")
+                .select("id, nombre, correo, tipo, auth_uid")
+                .eq("auth_uid", authData.user.id)
+                .single();
+
+        if (perfilError || !usuario) {
+            console.error("Error buscando perfil:", perfilError);
+
+            return res.status(403).json({
+                ok: false,
+                mensaje: "No se encontró el perfil del usuario"
+            });
+        }
+
+        // 3. Devolver usuario y token de autenticación
         return res.json({
             ok: true,
             mensaje: "Login exitoso",
-            usuario: data
+            usuario: usuario,
+            access_token: authData.session.access_token,
+            refresh_token: authData.session.refresh_token
         });
 
     } catch (error) {
-
         console.error("Error en login:", error);
 
         return res.status(500).json({

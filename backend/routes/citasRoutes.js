@@ -1,4 +1,5 @@
 
+
 const express = require("express");
 const router = express.Router();
 
@@ -8,15 +9,16 @@ const {
     obtenerPacientesCitas
 } = require("../controllers/citasController");
 
-// Ruta para registrar una cita
-router.post("/citas", crearCita);
+const { verificarMedico } = require("../middleware/authMiddleware");
 
-// Ruta para consultar las citas
-router.get("/citas", obtenerCitas);
+// Registrar una cita: solamente médicos autenticados
+router.post("/citas", verificarMedico, crearCita);
 
-// Ruta para consultar pacientes disponibles para citas
-router.get("/citas/pacientes", obtenerPacientesCitas);
+// Consultar citas: solamente médicos autenticados
+router.get("/citas", verificarMedico, obtenerCitas);
 
-
+// Consultar pacientes para citas: solamente médicos autenticados
+router.get("/citas/pacientes", verificarMedico, obtenerPacientesCitas);
 
 module.exports = router;
+

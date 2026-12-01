@@ -5,26 +5,38 @@
 // y actúa como el "servicio" documentado en la EV03.
 // ============================================
 
+
 async function apiLogin(correo, password) {
-  const body = {
-    correo: correo.trim().toLowerCase(),
-    password: password.trim()
-  };
+    const body = {
+        correo: correo.trim().toLowerCase(),
+        password: password
+    };
 
-  const response = await fetch("http://localhost:3001/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
+    const response = await fetch("http://localhost:3001/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+    });
 
-  const resultado = await response.json();
+    const resultado = await response.json();
 
-  if (resultado.ok) {
-    return { data: resultado.usuario, error: null };
-  } else {
-    return { data: null, error: resultado.mensaje };
-  }
+    if (resultado.ok) {
+        return {
+            data: {
+                ...resultado.usuario,
+                access_token: resultado.access_token,
+                refresh_token: resultado.refresh_token
+            },
+            error: null
+        };
+    } else {
+        return {
+            data: null,
+            error: resultado.mensaje
+        };
+    }
 }
+
 
 async function apiRegistrarUsuario({ nombre, correo, password, tipo }) {
   if (!tipo) {
@@ -192,10 +204,30 @@ async function apiObtenerCitas() {
 }
 
 // Consultar pacientes disponibles para citas
+
 async function apiObtenerPacientesCitas() {
     try {
+        const usuarioActivo = JSON.parse(
+            localStorage.getItem("usuarioActivo")
+        );
+
+        const token = usuarioActivo?.access_token;
+
+        if (!token) {
+            return {
+                data: null,
+                error: "No se encontró la sesión del médico."
+            };
+        }
+
         const response = await fetch(
-            "http://localhost:3001/citas/pacientes"
+            "http://localhost:3001/citas/pacientes",
+            {
+                method: "GET",
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                }
+            }
         );
 
         const resultado = await response.json();
@@ -203,7 +235,7 @@ async function apiObtenerPacientesCitas() {
         if (!response.ok) {
             return {
                 data: null,
-                error: resultado.error || "No se pudieron consultar los pacientes"
+                error: resultado.error || "No se pudieron consultar los pacientes."
             };
         }
 
@@ -217,7 +249,7 @@ async function apiObtenerPacientesCitas() {
 
         return {
             data: null,
-            error: "No fue posible conectar con el servidor"
+            error: "No fue posible conectar con el servidor."
         };
     }
 }

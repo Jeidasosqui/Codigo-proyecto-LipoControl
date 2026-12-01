@@ -1,5 +1,6 @@
 
 const supabase = require("../config/supabase");
+const supabaseAdmin = require("../config/supabaseAdmin");
 
 // =====================================
 // REGISTRAR UNA CITA
@@ -120,9 +121,10 @@ async function obtenerCitas(req, res) {
 // =====================================
 // CONSULTAR PACIENTES PARA LAS CITAS
 // =====================================
+
 async function obtenerPacientesCitas(req, res) {
     try {
-        const { data, error } = await supabase
+        const { data, error } = await supabaseAdmin
             .from("usuarios")
             .select("nombre, correo")
             .eq("tipo", "paciente")
@@ -136,6 +138,8 @@ async function obtenerPacientesCitas(req, res) {
             });
         }
 
+        console.log("Pacientes encontrados:", data.length);
+
         return res.status(200).json(data);
 
     } catch (error) {
@@ -146,6 +150,7 @@ async function obtenerPacientesCitas(req, res) {
         });
     }
 }
+
 
 
 module.exports = {
